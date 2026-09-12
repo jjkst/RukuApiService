@@ -29,12 +29,17 @@ steps:
   # No continueOnError here: a real failure marks the job Failed by default, which is
   # what we want — but every step below explicitly runs anyway via succeededOrFailed()/
   # always(), so the integration tests still run and everything still gets published.
+  # publishTestResults: false is required here — DotNetCoreCLI@2's `test` command
+  # otherwise silently injects its OWN `--logger trx --results-directory <temp>`,
+  # which collides with the explicit ones below (two --results-directory flags
+  # makes dotnet's CLI parser reject the whole command before any test runs).
   - task: DotNetCoreCLI@2
     displayName: 'Run unit tests'
     inputs:
       command: 'test'
       projects: 'RukuServiceApi.UnitTests/RukuServiceApi.UnitTests.csproj'
       arguments: '--configuration Release --logger "trx;logfilename=RukuServiceApi.UnitTests.trx" --results-directory $(Agent.TempDirectory)/UnitTestResults'
+      publishTestResults: false
 
   - task: PublishTestResults@2
     displayName: 'Publish unit test results'
@@ -43,6 +48,7 @@ steps:
       testResultsFormat: 'VSTest'
       testResultsFiles: '**/RukuServiceApi.UnitTests.trx'
       searchFolder: '$(Agent.TempDirectory)/UnitTestResults'
+      failTaskOnMissingResultsFile: true
       testRunTitle: 'RukuServiceApi Unit Tests'
 
   # test-integration.sh builds docker-compose.test.yml, waits for /health/live, runs
