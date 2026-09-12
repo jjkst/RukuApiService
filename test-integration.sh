@@ -37,4 +37,5 @@ echo ""
 echo "Running integration tests..."
 dotnet test RukuServiceApi.IntegrationTests \
   --logger "console;verbosity=normal" \
+  --logger "trx;logfilename=RukuServiceApi.IntegrationTests.trx" \
   --results-directory "RukuServiceApi.IntegrationTests/TestResults"

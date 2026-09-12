@@ -1,0 +1,74 @@
+# Feeds QAOrchestrator's Phase 0 run-history ingestion — publishes unit +
+# integration test results so the ADO Test Results API has data to poll.
+# One-time prerequisite (portal, can't be done from YAML): create this
+# pipeline via ADO's "New pipeline" wizard, pick GitHub, and grant the
+# resulting "Azure Pipelines" GitHub App access to jjkst/RukuApiService.
+
+trigger:
+  branches:
+    include:
+      - main
+
+schedules:
+  - cron: '30 3 * * *'
+    displayName: 'Nightly run'
+    branches:
+      include:
+        - main
+    always: 'true'
+
+pool:
+  vmImage: 'ubuntu-latest'   # Microsoft-hosted; Docker is preinstalled (needed for the integration-test stack)
+
+steps:
+  - task: UseDotNet@2
+    displayName: 'Use .NET SDK 9.x'
+    inputs:
+      version: '9.x'
+
+  # No continueOnError here: a real failure marks the job Failed by default, which is
+  # what we want — but every step below explicitly runs anyway via succeededOrFailed()/
+  # always(), so the integration tests still run and everything still gets published.
+  - task: DotNetCoreCLI@2
+    displayName: 'Run unit tests'
+    inputs:
+      command: 'test'
+      projects: 'RukuServiceApi.UnitTests/RukuServiceApi.UnitTests.csproj'
+      arguments: '--configuration Release --logger "trx;logfilename=RukuServiceApi.UnitTests.trx" --results-directory $(Agent.TempDirectory)/UnitTestResults'
+
+  - task: PublishTestResults@2
+    displayName: 'Publish unit test results'
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: 'VSTest'
+      testResultsFiles: '**/RukuServiceApi.UnitTests.trx'
+      searchFolder: '$(Agent.TempDirectory)/UnitTestResults'
+      testRunTitle: 'RukuServiceApi Unit Tests'
+
+  # test-integration.sh builds docker-compose.test.yml, waits for /health/live, runs
+  # dotnet test with both console + trx loggers, then tears the stack down (trap EXIT).
+  - script: |
+      chmod +x test-integration.sh
+      ./test-integration.sh
+      echo "##vso[task.setvariable variable=INTEGRATION_EXIT_CODE]$?"
+    displayName: 'Run integration tests (docker-compose stack)'
+    condition: succeededOrFailed()
+    failOnStderr: 'false'
+
+  - task: PublishTestResults@2
+    displayName: 'Publish integration test results'
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: 'VSTest'
+      testResultsFiles: '**/RukuServiceApi.IntegrationTests.trx'
+      searchFolder: '$(Build.SourcesDirectory)/RukuServiceApi.IntegrationTests/TestResults'
+      failTaskOnMissingResultsFile: true
+      testRunTitle: 'RukuServiceApi Integration Tests'
+
+  - script: |
+      if [ "$INTEGRATION_EXIT_CODE" != "0" ]; then
+        echo "##vso[task.logissue type=error]Integration tests failed (exit $INTEGRATION_EXIT_CODE) — see the published Test Results."
+        exit 1
+      fi
+    displayName: 'Fail job if integration tests failed'
+    condition: always()
