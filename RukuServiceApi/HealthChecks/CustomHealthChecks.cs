@@ -76,7 +76,7 @@ public class EmailServiceHealthCheck(
             var data = new Dictionary<string, object>
             {
                 { "recipientEmail", settings.RecipientEmail },
-                { "resendApiKey", settings.ResendApiKey },
+                { "resendApiKeyConfigured", true },
                 { "timestamp", DateTime.UtcNow },
             };
 

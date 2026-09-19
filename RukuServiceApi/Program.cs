@@ -214,8 +214,8 @@ builder.Services.AddCors(options =>
                     .WithOrigins(
                         "http://localhost:4200",
                         "https://localhost:4200",
-                        "https://jk-dev.site",
-                        "https://bookings.jk-dev.site"
+                        "https://jk-devsite.com",
+                        "https://bookings.jk-devsite.com"
                     )
                     .AllowAnyHeader()
                     .AllowAnyMethod()
@@ -228,7 +228,7 @@ builder.Services.AddCors(options =>
         // Production CORS - restrict origins, methods, and headers
         var allowedOrigins =
             builder.Configuration["AllowedOrigins"]?.Split(',')
-            ?? ["https://jk-dev.site", "https://bookings.jk-dev.site"];
+            ?? ["https://jk-devsite.com", "https://bookings.jk-devsite.com"];
         options.AddPolicy(
             "AllowAngularApp",
             policy =>
