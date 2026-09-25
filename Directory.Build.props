@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Ownership metadata for every project in this repo. Set here rather than repeated in each
+       .csproj so a project added later inherits it without anyone having to remember. -->
+  <PropertyGroup>
+    <Authors>Karthik Jayaraman</Authors>
+    <Company>Karthik Jayaraman</Company>
+    <Copyright>Copyright © Karthik Jayaraman</Copyright>
+  </PropertyGroup>
+
+</Project>
