@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RukuServiceApi.Context;
 using RukuServiceApi.Models;
+using RukuServiceApi.Services;
 
 namespace RukuServiceApi.Controllers;
 
@@ -134,9 +135,15 @@ public class AvailabilitiesController(
                 );
             }
 
+            // A slot holds one booking: hide slots someone else has booked on this date for
+            // these services. The requester's own bookings stay visible so they can change them.
+            var taken = await BookedSlots.OnAsync(
+                _context, request.Date, request.Services, ignoreUid: User.FindFirst("uid")?.Value);
+
             var timeslots = filteredAvailabilitiesByDateAndService
                 .SelectMany(a => a.Timeslots ?? Enumerable.Empty<string>())
                 .Distinct()
+                .Where(t => !taken.Contains(t))
                 .ToList();
 
             _logger.LogInformation(

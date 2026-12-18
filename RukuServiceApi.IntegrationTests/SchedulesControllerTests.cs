@@ -117,7 +117,7 @@ public sealed class SchedulesControllerTests
             contactName = "Get Test User",
             selectedDate = DateTime.Now.AddDays(6),
             services = new[] { "Mobile App Development" },
-            timeslots = new[] { "11:00" },
+            timeslots = new[] { "13:00" },
         };
 
         var request = TestHelpers.CreateAuthenticatedRequest(HttpMethod.Post, "/api/schedules", _adminToken);
@@ -197,5 +197,96 @@ public sealed class SchedulesControllerTests
         var deleteResponse = await Client.SendAsync(deleteRequest);
 
         Assert.AreEqual(System.Net.HttpStatusCode.NoContent, deleteResponse.StatusCode);
+    }
+
+    // ── One booking per slot ──────────────────────────────────────────
+
+    [TestMethod]
+    public async Task CreateSchedule_SlotAlreadyBooked_ReturnsConflict()
+    {
+        var booking = new
+        {
+            contactName = "First Booker",
+            selectedDate = DateTime.Today.AddDays(11),
+            services = new[] { "Web Development" },
+            timeslots = new[] { "09:00" },
+        };
+        var first = await Send(HttpMethod.Post, "/api/schedules", _adminToken, booking);
+        Assert.AreEqual(System.Net.HttpStatusCode.Created, first.StatusCode);
+        var firstId = await IdOf(first);
+
+        try
+        {
+            var (subscriberToken, _) = await TestHelpers.GetSubscriberAsync();
+            var second = await Send(HttpMethod.Post, "/api/schedules", subscriberToken, booking with { });
+
+            Assert.AreEqual(System.Net.HttpStatusCode.Conflict, second.StatusCode);
+            var body = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+            Assert.AreEqual("SLOT_TAKEN", body.RootElement.GetProperty("code").GetString());
+        }
+        finally
+        {
+            await Send(HttpMethod.Delete, $"/api/schedules/{firstId}", _adminToken);
+        }
+    }
+
+    [TestMethod]
+    public async Task GetTimeSlots_HidesSlotsOthersBooked_ButShowsTheBookerTheirOwn()
+    {
+        var day = DateTime.Today.AddDays(400);
+        var service = $"Slot Test {Guid.NewGuid():N}";
+        int? availabilityId = null;
+        int? scheduleId = null;
+
+        try
+        {
+            var window = await Send(HttpMethod.Post, "/api/availabilities", _adminToken, new
+            {
+                startDate = day,
+                endDate = day.AddDays(1),
+                services = new[] { service },
+                timeslots = new[] { "09:00", "10:00" },
+            });
+            Assert.AreEqual(System.Net.HttpStatusCode.Created, window.StatusCode);
+            availabilityId = await IdOf(window);
+
+            var booking = await Send(HttpMethod.Post, "/api/schedules", _adminToken, new
+            {
+                contactName = "Slot Holder",
+                selectedDate = day,
+                services = new[] { service },
+                timeslots = new[] { "09:00" },
+            });
+            Assert.AreEqual(System.Net.HttpStatusCode.Created, booking.StatusCode);
+            scheduleId = await IdOf(booking);
+
+            var request = new { date = day, services = new[] { service } };
+            var (subscriberToken, _) = await TestHelpers.GetSubscriberAsync();
+
+            CollectionAssert.AreEqual(new[] { "10:00" }, await Slots(subscriberToken, request), "another customer must not be offered the booked slot");
+            CollectionAssert.AreEqual(new[] { "09:00", "10:00" }, await Slots(_adminToken, request), "the booker still sees their own slot");
+        }
+        finally
+        {
+            if (scheduleId != null) await Send(HttpMethod.Delete, $"/api/schedules/{scheduleId}", _adminToken);
+            if (availabilityId != null) await Send(HttpMethod.Delete, $"/api/availabilities/{availabilityId}", _adminToken);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> Send(HttpMethod method, string url, string? token, object? body = null)
+    {
+        var request = TestHelpers.CreateAuthenticatedRequest(method, url, token);
+        if (body != null) request.Content = TestHelpers.CreateJsonContent(body);
+        return await Client.SendAsync(request);
+    }
+
+    private static async Task<int> IdOf(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+    private static async Task<string[]> Slots(string? token, object request)
+    {
+        var response = await Send(HttpMethod.Post, "/api/availabilities/timeslots", token, request);
+        response.EnsureSuccessStatusCode();
+        return JsonSerializer.Deserialize<string[]>(await response.Content.ReadAsStringAsync()) ?? [];
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RukuServiceApi.Context;
 using RukuServiceApi.Models;
+using RukuServiceApi.Services;
 
 namespace RukuServiceApi.Controllers;
 
@@ -62,6 +63,10 @@ public class SchedulesController(
             return BadRequest("Entity object is null.");
 
         entity.Uid = CurrentUid;
+
+        var clash = await TakenSlot(entity);
+        if (clash != null) return SlotTaken(clash);
+
         return await base.Create(entity);
     }
 
@@ -75,8 +80,22 @@ public class SchedulesController(
             return NotFound($"Schedule with ID {id} not found.");
 
         entity.Uid = existing.Uid;
+
+        var clash = await TakenSlot(entity, ignoreScheduleId: id);
+        if (clash != null) return SlotTaken(clash);
+
         return await base.Update(id, entity);
     }
+
+    /// <summary>The first requested slot someone else already holds on that date for that service.</summary>
+    private async Task<string?> TakenSlot(Schedule entity, int? ignoreScheduleId = null)
+    {
+        var taken = await BookedSlots.OnAsync(_context, entity.SelectedDate, entity.Services, ignoreScheduleId);
+        return entity.Timeslots.FirstOrDefault(taken.Contains);
+    }
+
+    private ConflictObjectResult SlotTaken(string slot) =>
+        Conflict(new { message = $"{slot} is already booked. Please pick another time.", code = "SLOT_TAKEN" });
 
     [HttpDelete("{id:int}")]
     public override async Task<IActionResult> Delete(int id)
