@@ -51,3 +51,7 @@ claude.md
 
 
 
+
+# Acceptance-test run settings hold the owner login: copy local.runsettings.example
+RukuServiceApi.AcceptanceTests/local.runsettings
+**/*.feature.cs

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy to local.runsettings (gitignored) and fill in the owner login your local API seeds. -->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <API_URL>http://localhost:5002/api/</API_URL>
+      <OWNER_EMAIL>OWNER_EMAIL</OWNER_EMAIL>
+      <OWNER_PASSWORD>OWNER_PASSWORD</OWNER_PASSWORD>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>
