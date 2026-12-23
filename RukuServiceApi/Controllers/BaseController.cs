@@ -114,6 +114,9 @@ public abstract class BaseController<TEntity, TContext>(TContext context, ILogge
                 return NotFound($"Entity with ID {id} not found.");
             }
 
+            // The route says which row to update. A body without an Id arrives as 0, and copying
+            // that onto the tracked key makes EF Core throw.
+            _context.Entry(updatedEntity).Property("Id").CurrentValue = id;
             _context.Entry(entity).CurrentValues.SetValues(updatedEntity);
             await _context.SaveChangesAsync();
 
