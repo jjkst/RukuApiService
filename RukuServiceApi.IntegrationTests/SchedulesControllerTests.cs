@@ -174,6 +174,44 @@ public sealed class SchedulesControllerTests
         updateResponse.EnsureSuccessStatusCode();
     }
 
+    /// <summary>The booking form sends no id in the body; the route alone says which booking to move.</summary>
+    [TestMethod]
+    public async Task UpdateSchedule_WithoutIdInBody_UpdatesTheScheduleInTheRoute()
+    {
+        var day = DateTime.Today.AddDays(12);
+        var created = await Send(HttpMethod.Post, "/api/schedules", _adminToken, new
+        {
+            contactName = "Reschedule Test User",
+            selectedDate = day,
+            services = new[] { "Web Development" },
+            timeslots = new[] { "09:00" },
+        });
+        Assert.AreEqual(System.Net.HttpStatusCode.Created, created.StatusCode);
+        var scheduleId = await IdOf(created);
+
+        try
+        {
+            var updated = await Send(HttpMethod.Put, $"/api/schedules/{scheduleId}", _adminToken, new
+            {
+                contactName = "Reschedule Test User",
+                selectedDate = day,
+                services = new[] { "Web Development" },
+                timeslots = new[] { "10:00" },
+            });
+            Assert.AreEqual(System.Net.HttpStatusCode.OK, updated.StatusCode);
+            Assert.AreEqual(scheduleId, await IdOf(updated));
+
+            var fetched = await Send(HttpMethod.Get, $"/api/schedules/{scheduleId}", _adminToken);
+            fetched.EnsureSuccessStatusCode();
+            var body = JsonDocument.Parse(await fetched.Content.ReadAsStringAsync());
+            Assert.AreEqual("10:00", body.RootElement.GetProperty("timeslots")[0].GetString());
+        }
+        finally
+        {
+            await Send(HttpMethod.Delete, $"/api/schedules/{scheduleId}", _adminToken);
+        }
+    }
+
     [TestMethod]
     public async Task DeleteSchedule_WithValidId_ShouldReturnNoContent()
     {
