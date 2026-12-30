@@ -91,6 +91,11 @@ public abstract class BaseController<TEntity, TContext>(TContext context, ILogge
             _logger.LogInformation("Created a new entity.");
             return CreatedAtAction(nameof(GetById), new { id = GetEntityId(entity) }, entity);
         }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            _logger.LogWarning(ex, "Create refused: a {Entity} with the same unique value already exists.", typeof(TEntity).Name);
+            return DuplicateConflict();
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "An error occurred while creating a new entity.");
@@ -119,6 +124,11 @@ public abstract class BaseController<TEntity, TContext>(TContext context, ILogge
 
             _logger.LogInformation("Updated entity with ID {Id}.", id);
             return Ok(entity);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            _logger.LogWarning(ex, "Update of ID {Id} refused: a {Entity} with the same unique value already exists.", id, typeof(TEntity).Name);
+            return DuplicateConflict();
         }
         catch (Exception ex)
         {
@@ -162,4 +172,16 @@ public abstract class BaseController<TEntity, TContext>(TContext context, ILogge
     }
 
     protected abstract object GetEntityId(TEntity entity);
+
+    // A unique index rejected the row (e.g. a service title that is already taken). That is the
+    // caller's mistake, not a server fault: answer 409 so the app can say why, instead of 500.
+    private static bool IsDuplicateKey(DbUpdateException ex) =>
+        ex.InnerException is MySqlConnector.MySqlException { ErrorCode: MySqlConnector.MySqlErrorCode.DuplicateKeyEntry };
+
+    private ObjectResult DuplicateConflict() =>
+        Conflict(new
+        {
+            message = $"A {typeof(TEntity).Name.ToLowerInvariant()} with the same name already exists.",
+            code = "DUPLICATE",
+        });
 }
