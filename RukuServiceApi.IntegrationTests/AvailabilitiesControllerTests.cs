@@ -267,4 +267,91 @@ public sealed class AvailabilitiesControllerTests
 
         Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    /// <summary>
+    /// UC5: the demo version lets any signed-in user manage availability; the owners-only version
+    /// refuses customers. Start the stack with AVAILABILITY_OWNERS_ONLY=true to test the second one.
+    /// </summary>
+    [TestMethod]
+    public async Task Customer_CanManageAvailability_OnlyInTheDemoVersion()
+    {
+        var ownersOnly = Environment.GetEnvironmentVariable("AVAILABILITY_OWNERS_ONLY") == "true";
+        var (customerToken, _) = await TestHelpers.GetSubscriberAsync();
+        Assert.IsNotNull(customerToken);
+
+        Assert.AreEqual(!ownersOnly, await CanManage(customerToken));
+        Assert.IsTrue(await CanManage(_adminToken));
+
+        var window = new
+        {
+            startDate = DateTime.Today.AddDays(400),
+            endDate = DateTime.Today.AddDays(402),
+            services = new[] { "Web Development" },
+            timeslots = new[] { "09:00" },
+        };
+
+        // The admin's window gives the customer something real to edit and delete
+        var id = await CreatedId(await Send(HttpMethod.Post, "/api/availabilities", _adminToken, window));
+        try
+        {
+            var added = await Send(HttpMethod.Post, "/api/availabilities", customerToken, new
+            {
+                startDate = DateTime.Today.AddDays(410),
+                endDate = DateTime.Today.AddDays(412),
+                window.services,
+                window.timeslots,
+            });
+            var updated = await Send(HttpMethod.Put, $"/api/availabilities/{id}", customerToken, new
+            {
+                id,
+                window.startDate,
+                window.endDate,
+                window.services,
+                timeslots = new[] { "10:00" },
+            });
+            var deleted = await Send(HttpMethod.Delete, $"/api/availabilities/{id}", customerToken);
+
+            if (ownersOnly)
+            {
+                Assert.AreEqual(System.Net.HttpStatusCode.Forbidden, added.StatusCode);
+                Assert.AreEqual(System.Net.HttpStatusCode.Forbidden, updated.StatusCode);
+                Assert.AreEqual(System.Net.HttpStatusCode.Forbidden, deleted.StatusCode);
+            }
+            else
+            {
+                await Send(HttpMethod.Delete, $"/api/availabilities/{await CreatedId(added)}", _adminToken);
+                Assert.IsTrue(updated.IsSuccessStatusCode);
+                Assert.AreEqual(System.Net.HttpStatusCode.NoContent, deleted.StatusCode);
+            }
+
+            // Booking needs these, so customers can read them in both versions
+            var dates = await Send(HttpMethod.Get, "/api/availabilities/dates", customerToken);
+            Assert.AreEqual(System.Net.HttpStatusCode.OK, dates.StatusCode);
+        }
+        finally
+        {
+            await Send(HttpMethod.Delete, $"/api/availabilities/{id}", _adminToken);
+        }
+    }
+
+    private static async Task<bool> CanManage(string? token)
+    {
+        var response = await Send(HttpMethod.Get, "/api/availabilities/can-manage", token);
+        response.EnsureSuccessStatusCode();
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetBoolean();
+    }
+
+    private static Task<HttpResponseMessage> Send(HttpMethod method, string url, string? token, object? body = null)
+    {
+        var request = TestHelpers.CreateAuthenticatedRequest(method, url, token);
+        if (body != null)
+            request.Content = TestHelpers.CreateJsonContent(body);
+        return Client.SendAsync(request);
+    }
+
+    private static async Task<int> CreatedId(HttpResponseMessage response)
+    {
+        Assert.AreEqual(System.Net.HttpStatusCode.Created, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+    }
 }

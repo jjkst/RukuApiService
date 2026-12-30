@@ -61,6 +61,8 @@ services:
       ADMIN_UID: "admin-uid-12345"
       ADMIN_DISPLAY_NAME: "Admin"
       ALLOWED_HOSTS: "localhost"
+      # The tests read the same variable, so they expect the version that is running
+      AvailabilityOwnersOnly: "${AVAILABILITY_OWNERS_ONLY:-false}"
       AllowedOrigins: "http://localhost:5002"
     depends_on:
       migrate-test:

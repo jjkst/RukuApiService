@@ -195,11 +195,21 @@ builder
         };
     });
 
+// Off (the default, used by the public demo): any signed-in user can manage availability.
+// On: only admins and owners can. Set it with the environment variable AvailabilityOwnersOnly=true.
+var availabilityOwnersOnly = builder.Configuration.GetValue<bool>("AvailabilityOwnersOnly");
+
 // Configure Authorization Policies
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(AuthorizationPolicies.AdminOnly, policy => policy.RequireRole("Admin"))
     .AddPolicy(AuthorizationPolicies.AdminOrOwner, policy => policy.RequireRole("Admin", "Owner"))
-    .AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy => policy.RequireAuthenticatedUser());
+    .AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy => policy.RequireAuthenticatedUser())
+    .AddPolicy(AuthorizationPolicies.ManageAvailability, policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        if (availabilityOwnersOnly)
+            policy.RequireRole("Admin", "Owner");
+    });
 
 // Add CORS policy - configure based on environment
 builder.Services.AddCors(options =>
