@@ -17,10 +17,19 @@ public class TimeslotRequest
 [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
 public class AvailabilitiesController(
     ApplicationDbContext context,
-    ILogger<AvailabilitiesController> logger
+    ILogger<AvailabilitiesController> logger,
+    IAuthorizationService authorization
 ) : BaseController<Availability, ApplicationDbContext>(context, logger)
 {
     protected override object GetEntityId(Availability entity) => entity.Id;
+
+    /// <summary>Lets the app hide the Availability Manager from users who would only get a 403.</summary>
+    [HttpGet("can-manage")]
+    public async Task<ActionResult<bool>> CanManage()
+    {
+        var result = await authorization.AuthorizeAsync(User, AuthorizationPolicies.ManageAvailability);
+        return Ok(result.Succeeded);
+    }
 
     [HttpGet("dates")]
     public async Task<ActionResult<IEnumerable<DateTime>>> GetAvailableDates()
@@ -163,6 +172,7 @@ public class AvailabilitiesController(
     }
 
     [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.ManageAvailability)]
     public override async Task<ActionResult<Availability>> Create(
         [FromBody] Availability entity
     )
@@ -174,6 +184,7 @@ public class AvailabilitiesController(
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ManageAvailability)]
     public override async Task<ActionResult<Availability>> Update(
         int id,
         [FromBody] Availability entity
@@ -184,6 +195,10 @@ public class AvailabilitiesController(
             return validationResult;
         return await base.Update(id, entity);
     }
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = AuthorizationPolicies.ManageAvailability)]
+    public override Task<IActionResult> Delete(int id) => base.Delete(id);
 
     private async Task<ActionResult<Availability>?> ValidateAvailabilityAsync(
         Availability entity,

@@ -96,7 +96,8 @@ Client Request
 |--------|-------|---------|
 | `AdminOnly` | Admin | Monitoring, email settings, user role management |
 | `AdminOrOwner` | Admin, Owner | File uploads |
-| `AuthenticatedUser` | Any authenticated user | Services CRUD, availabilities CRUD, schedules CRUD (owner-filtered), email send, user read |
+| `ManageAvailability` | Any authenticated user, or Admin and Owner only when `AvailabilityOwnersOnly=true` | Add, edit and delete availability |
+| `AuthenticatedUser` | Any authenticated user | Services CRUD, availability reads, schedules CRUD (owner-filtered), email send, user read |
 
 ## API Routes
 
